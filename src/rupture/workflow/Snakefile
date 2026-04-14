@@ -36,7 +36,8 @@ def _get_chunk_ids(sample):
     n = max(1, math.ceil(size_gb / chunk_size_gb))
     return [f"part_{i:03d}" for i in range(1, n + 1)]
 
-# Pre-compute chunk IDs for all samples
+# Pre-compute chunk IDs for all samples at parse time.
+# These are used directly for DAG fan-out — no checkpoint resolution needed.
 CHUNKS = {s: _get_chunk_ids(s) for s in config["sample_id"]}
 
 # ── Helper: runtime check for previous mapping BAMs ──
@@ -48,30 +49,24 @@ def get_merge_inputs(wildcards):
         return [new_bam, old_bam]
     return [new_bam]
 
-# ── Helper: collect per-chunk outputs via checkpoint ──
-def _get_chunks_for_sample(wildcards):
-    """Resolve chunk IDs after the split_fastq checkpoint completes."""
-    chk = checkpoints.split_fastq.get(sample=wildcards.sample)
-    chunk_dir = chk.output[0]
-    chunks = glob_wildcards(
-        os.path.join(chunk_dir, f"{wildcards.sample}_R1.{{chunk}}.fq.gz")
-    ).chunk
-    return sorted(chunks)
-
+# ── Helpers: collect per-chunk outputs ──
+# Use the pre-computed CHUNKS dict so Snakemake can resolve the full DAG
+# statically at startup, without waiting for the split_fastq checkpoint.
 def get_chunk_bams(wildcards):
     """Collect all per-chunk tagged BAMs for merging."""
-    chunks = _get_chunks_for_sample(wildcards)
     return expand(
         "03.mapping/chunks/{sample}/{sample}.{chunk}_{genome}.bam",
-        sample=wildcards.sample, chunk=chunks, genome=wildcards.genome,
+        sample=wildcards.sample,
+        chunk=CHUNKS[wildcards.sample],
+        genome=wildcards.genome,
     )
 
 def get_chunk_qc_logs(wildcards):
     """Collect all per-chunk QC logs for merging."""
-    chunks = _get_chunks_for_sample(wildcards)
     return expand(
         "00.qc/{sample}.{chunk}_qc.log",
-        sample=wildcards.sample, chunk=chunks,
+        sample=wildcards.sample,
+        chunk=CHUNKS[wildcards.sample],
     )
 
 ###
@@ -98,6 +93,9 @@ rule all:
 ### ═══════════════════════════════════════════════════════════════════
 
 ### Step 0: split FASTQs into chunks
+### This checkpoint performs the actual splitting work. The chunk count is
+### already known from CHUNKS above, so downstream rules do not need to
+### call checkpoints.split_fastq.get() for fan-out aggregation.
 checkpoint split_fastq:
     input:
         R1="01.rawdata/{sample}_R1.fq.gz",
