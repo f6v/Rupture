@@ -48,19 +48,9 @@ def get_merge_inputs(wildcards):
         return [new_bam, old_bam]
     return [new_bam]
 
-# ── Helper: collect per-chunk outputs via checkpoint ──
-def _get_chunks_for_sample(wildcards):
-    """Resolve chunk IDs after the split_fastq checkpoint completes."""
-    chk = checkpoints.split_fastq.get(sample=wildcards.sample)
-    chunk_dir = chk.output[0]
-    chunks = glob_wildcards(
-        os.path.join(chunk_dir, f"{wildcards.sample}_R1.{{chunk}}.fq.gz")
-    ).chunk
-    return sorted(chunks)
-
 def get_chunk_bams(wildcards):
     """Collect all per-chunk tagged BAMs for merging."""
-    chunks = _get_chunks_for_sample(wildcards)
+    chunks = CHUNKS[wildcards.sample]
     return expand(
         "03.mapping/chunks/{sample}/{sample}.{chunk}_{genome}.bam",
         sample=wildcards.sample, chunk=chunks, genome=wildcards.genome,
@@ -68,7 +58,7 @@ def get_chunk_bams(wildcards):
 
 def get_chunk_qc_logs(wildcards):
     """Collect all per-chunk QC logs for merging."""
-    chunks = _get_chunks_for_sample(wildcards)
+    chunks = CHUNKS[wildcards.sample]
     return expand(
         "00.qc/{sample}.{chunk}_qc.log",
         sample=wildcards.sample, chunk=chunks,
