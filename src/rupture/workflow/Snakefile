@@ -91,7 +91,6 @@ rule all:
         expand("03.mapping/{sample}_{genome}.sc.pairdedup.summary.txt", sample=config["sample_id"], genome=config["genome"]),
         expand("03.mapping/{sample}_{genome}.PairCount.stat.csv", sample=config["sample_id"], genome=config["genome"]),
         expand("03.mapping/{sample}_{genome}.sc.pairdedup.txt", sample=config["sample_id"], genome=config["genome"]),
-        expand("03.mapping/{sample}_{genome}.bam", sample=config["sample_id"], genome=config["genome"]),
         expand("00.qc/{sample}_qc.log", sample=config["sample_id"])
 
 ### ═══════════════════════════════════════════════════════════════════
